@@ -4,7 +4,7 @@ Server-side lag compensation for **SWAT 4 (base game, v1.1)** multiplayer.
 Players do **not** need to install anything: unmodified clients can join a server
 running this mod.
 
-Version **1.0.2**
+Version **1.0.3**
 
 ---
 
@@ -28,17 +28,18 @@ the hit is registered.
 ## How it works
 
 1. `LagCompensationManager` (package `LagCompensation`, server only) records the
-   position, body rotation (yaw) and crouch/lean state of every player about 100
-   times per second (64 samples per player).
+   position, body rotation (yaw), crouch/lean state and crouch animation
+   progress of every player about 100 times per second (64 samples per player).
 2. The weapon base classes `SwatEquipment.ClipBasedWeapon` and
    `SwatEquipment.RoundBasedWeapon` route `BallisticFire()` through a small hook,
    `SwatEquipment.LagCompensationHook`.
-3. For every target that moved or turned since the shot time, the bullet ray is
-   carried by the same rigid transform the target's body went through
-   (translation plus rotation around the target) and traced against the
-   target's current body. This is equivalent to shooting at the past position
-   and orientation, but **no actor is ever moved**, so there are no side effects
-   on physics, volumes or triggers.
+3. For every target that moved, turned or crouched since the shot time, the
+   bullet ray is carried by the same transform the target's body went through
+   (translation, rotation around the target and, for players who crouched or
+   stood up, a vertical scale that keeps the feet on the feet and the eyes on
+   the eyes) and traced against the target's current body. This is equivalent
+   to shooting at the past position, orientation and height, but **no actor is
+   ever moved**, so there are no side effects on physics, volumes or triggers.
 4. The world is still traced with the original ray, so walls keep blocking
    bullets and penetration keeps working.
 5. All impacts are sorted along the original ray and handed to the stock
@@ -47,6 +48,22 @@ the hit is registered.
 
 When the hook is not present (clients, standalone games, servers without the
 mod), the stock `BallisticFire()` runs unchanged.
+
+### Crouching
+
+When a player crouches, the head goes down about 40 units in two steps:
+
+- the collision center drops 16 units at once (collision height 68 -> 52),
+  which the position rewind covers;
+- the crouch animation lowers the model's eyes another 24 units, from 98 to 58
+  units above the feet (`PawnModelApparentBaseEyeHeight` and
+  `PawnModelApparentCrouchEyeHeight` in `SwatPawn.ini`).
+
+The mod follows the animation over `CrouchTransitionTime` seconds and scales
+the bullet's height between the two poses. A shot at the head of a player who
+was standing on the shooter's screen is tested against the head of the player
+now crouching, and the other way around. This applies to players only
+(`bCompensateCrouch`); AI pawns keep the 1.0.2 behavior.
 
 ## Why unmodified clients can still join
 
@@ -119,7 +136,7 @@ The server log (`Swat4DedicatedServer.log`) should contain, on every map load:
 Log: Spawning: LagCompensation.LagCompensationManager
 ```
 
-The mod's own messages (`LagCompensation 1.0.2: enabled=True ...` and the
+The mod's own messages (`LagCompensation 1.0.3: enabled=True ...` and the
 `bLogShots` output) are script logs, which SWAT 4 hides by default. To see them,
 comment out this line in `[Core.System]` of the server ini:
 
@@ -139,21 +156,29 @@ and its settings are kept, since the release contains no `.ini` files.
    used Option B, leave the backup of the original `SwatEquipment.u` you made
    when installing as it is: you need it to uninstall.
 4. Copy the new files from the release into that folder:
-   - **From 1.0.1:** only `LagCompensation.u`. `SwatEquipment.u` has not
-     changed since 1.0.1.
+   - **From 1.0.1 or 1.0.2:** only `LagCompensation.u`. `SwatEquipment.u` has
+     not changed since 1.0.1.
+   - **From 1.0.0:** `LagCompensation.u` and `SwatEquipment.u`. Then move the
+     settings from `LagCompensation.ini` into the
+     `[LagCompensation.LagCompensationManager]` section of the server ini and
+     delete `LagCompensation.ini`. While that file exists, unmodified clients
+     can't connect ("unexpected number of configuration files").
 5. Start the server and [check that it is running](#check-that-it-is-running).
    With script logs enabled, the startup line shows the version:
-   `LagCompensation 1.0.2: enabled=True rotation=True ...` (1.0.1 printed
-   `LagCompensation: enabled=True ...`, without a version).
+   `LagCompensation 1.0.3: enabled=True rotation=True crouch=True ...` (1.0.1
+   printed `LagCompensation: enabled=True ...`, without a version).
 
 The new settings are optional; missing keys use the defaults listed in
-[Server configuration](#server-configuration). 1.0.2 adds `bCompensateRotation`
-(on by default) and `bLogPoseChangesOnly`. To keep the 1.0.1 behavior, add
-`bCompensateRotation=False` to the `[LagCompensation.LagCompensationManager]`
-section.
+[Server configuration](#server-configuration). 1.0.3 adds `bCompensateCrouch`
+(on by default) and `CrouchTransitionTime`; 1.0.2 added `bCompensateRotation`
+(on by default) and `bLogPoseChangesOnly`. In the
+`[LagCompensation.LagCompensationManager]` section:
 
-To go back to 1.0.1, stop the server and put the old `LagCompensation.u` back.
-1.0.1 ignores the settings added for 1.0.2.
+- to keep the 1.0.2 behavior, add `bCompensateCrouch=False`;
+- to keep the 1.0.1 behavior, also add `bCompensateRotation=False`.
+
+To go back to an older version, stop the server and put the old
+`LagCompensation.u` back. Older versions ignore the settings added after them.
 
 ## Server configuration
 
@@ -179,6 +204,8 @@ In `Swat4DedicatedServer.ini` (or `Swat4.ini` for a non-dedicated server):
    TeleportDistance=512
    bCompensateAI=True
    bCompensateRotation=True
+   bCompensateCrouch=True
+   CrouchTransitionTime=0.25
    bLogShots=False
    bLogPoseChangesOnly=False
    ```
@@ -195,8 +222,10 @@ In `Swat4DedicatedServer.ini` (or `Swat4.ini` for a non-dedicated server):
 | `TeleportDistance` | `512` | A position jump larger than this (Unreal units) resets a player's history (respawns). |
 | `bCompensateAI` | `True` | Also compensates AI pawns (COOP suspects and civilians). |
 | `bCompensateRotation` | `True` | Also rewinds the target's body rotation (yaw). `False` behaves like 1.0.1 (position only). |
+| `bCompensateCrouch` | `True` | Also corrects the height of players who crouched or stood up (see [Crouching](#crouching)). `False` behaves like 1.0.2. |
+| `CrouchTransitionTime` | `0.25` | Seconds the crouch/stand animation takes; the height correction follows it. `0.25` is the engine's default blend time for movement animations. |
 | `bLogShots` | `False` | Logs compensated hits to the server log, for tuning (requires `Suppress=ScriptLog` to be commented out). |
-| `bLogPoseChangesOnly` | `False` | With `bLogShots`, only logs hits on targets whose crouch/lean state changed within the rewind window. |
+| `bLogPoseChangesOnly` | `False` | With `bLogShots`, only logs hits on targets whose crouch/lean state changed within the rewind window or whose height was corrected. |
 
 All settings are optional; missing keys use the defaults above.
 
@@ -207,30 +236,45 @@ If shots still need to be led ahead of the target, increase `ExtraRewindTime`
 (for example `0.03` to `0.05`). If odd hits register behind the target, lower
 `PingScale`.
 
-### Measuring pose changes
+### Measuring pose changes and the crouch correction
 
-Crouch and lean are **not** rewound (see [Known limitations](#known-limitations)),
-but they are recorded, so you can measure how often they matter. With `bLogShots`
+Lean is **not** rewound and the crouch correction is an approximation (see
+[Known limitations](#known-limitations)), so both are logged. With `bLogShots`
 enabled, every time a compensated bullet reaches its target the server logs a
 line like:
 
 ```
-LagCompensation: hit Shooter -> Target rewound 120ms, moved 35uu, turned 12deg, pose standing -> standing [pose changed 3/57]
-LagCompensation: POSE CHANGED Shooter -> Target rewound 140ms, moved 18uu, turned 3deg, pose standing -> crouched [pose changed 4/58]
+LagCompensation: hit Shooter -> Target rewound 120ms, moved 35uu, turned 12deg, pose standing -> standing, region torso [pose changed 3/57]
+LagCompensation: POSE CHANGED Shooter -> Target rewound 300ms, moved 16uu, turned 3deg, pose standing -> crouched, region head, eyes 98 -> 58uu, changed 260ms ago, 1.0.2: miss [pose changed 4/58]
 ```
 
+- `region` is the body region the bullet hit.
 - `POSE CHANGED` marks hits where the target's crouch/lean state at any moment
-  between the shot time and now differs from its current state, i.e. hits whose
-  hitboxes may not match what the shooter saw.
+  between the shot time and now differs from its current state.
+- `eyes A -> Buu` appears when the crouch correction was applied: the height of
+  the target's eyes above its feet on the shooter's screen and now.
+  `changed Xms ago` is when the target crouched or stood up.
+- `1.0.2: ...` is what the 1.0.2 transform (without the crouch correction)
+  would have hit: `miss` or a body region.
+- A `CROUCH MISS` line marks a bullet that missed with the crouch correction
+  although 1.0.2 would have hit the target, in the region shown:
+
+  ```
+  LagCompensation: CROUCH MISS Shooter -> Target rewound 150ms, moved 16uu, turned 0deg, pose standing -> crouched, eyes 98 -> 79uu, changed 120ms ago, 1.0.2: torso
+  ```
+
 - `[pose changed X/Y]` is the running count for the current map: X of the Y
   compensated hits were on a target whose pose changed.
-- Every 100 compensated hits a summary line with the percentage is logged.
-- Set `bLogPoseChangesOnly=True` to log only the `POSE CHANGED` lines (the
-  summary is still logged).
+- Every 100 compensated hits a summary line is logged with that percentage and
+  the crouch correction counts: hits that 1.0.2 would have missed, hits on
+  another body region than 1.0.2, and misses that 1.0.2 would have hit.
+- Set `bLogPoseChangesOnly=True` to log only the hits whose pose changed or
+  whose height was corrected (the `CROUCH MISS` and summary lines are still
+  logged).
 
 Counts are per bullet (each shotgun pellet counts) and reset on every map load.
-If the percentage stays low on your server, pose compensation would rarely
-change a result.
+If the correction works, hits that 1.0.2 would have missed clearly outnumber
+the `CROUCH MISS` lines.
 
 ### Network settings worth checking
 
@@ -300,9 +344,13 @@ the release archive, not in the repository.
 
 ## Known limitations
 
-- The target's position and body rotation are rewound, but not its animation
-  pose: crouch, lean and where the upper body is aiming. Crouch and lean are
-  measured instead (see [Measuring pose changes](#measuring-pose-changes)).
+- Lean and the direction the upper body aims are not rewound. Lean is measured
+  instead (see
+  [Measuring pose changes](#measuring-pose-changes-and-the-crouch-correction)).
+- The crouch correction is vertical only, and applies to players only. The
+  legs fold rather than move down, the crouched head may be a little ahead of
+  the standing one, and `CrouchTransitionTime` is the engine's default blend
+  time, not a value measured in SWAT 4. AI pawns keep the 1.0.2 behavior.
 - Taser, pepper spray, the pepperball launcher and grenades use their own logic
   and are not compensated.
 - AI shooters and the host of a non-dedicated server have no latency, so they
@@ -310,6 +358,17 @@ the release archive, not in the repository.
 - Base game only; The Stetchkov Syndicate is not supported.
 
 ## Changelog
+
+### 1.0.3
+- Crouching and standing up are now compensated for players
+  (`bCompensateCrouch`, `CrouchTransitionTime`): the bullet's height is scaled
+  between the pose the shooter saw and the current one, following the crouch
+  animation. 1.0.2 only covered the 16 units the collision center drops.
+- With `bLogShots`, hit lines show the body region hit. For corrected targets
+  they also show the eye heights and what 1.0.2 would have hit, and
+  `CROUCH MISS` lines show bullets that only 1.0.2 would have landed.
+- `SwatEquipment.u` is unchanged from 1.0.1. Upgrading only requires replacing
+  `LagCompensation.u`; the new settings are optional.
 
 ### 1.0.2
 - Body rotation (yaw) is now rewound together with the position
