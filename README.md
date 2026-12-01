@@ -4,7 +4,7 @@ Server-side lag compensation for **SWAT 4 (base game, v1.1)** multiplayer.
 Players do **not** need to install anything: unmodified clients can join a server
 running this mod.
 
-Version **1.0.3**
+Version **1.0.4**
 
 ---
 
@@ -64,6 +64,21 @@ the bullet's height between the two poses. A shot at the head of a player who
 was standing on the shooter's screen is tested against the head of the player
 now crouching, and the other way around. This applies to players only
 (`bCompensateCrouch`); AI pawns keep the 1.0.2 behavior.
+
+### Chat announcement
+
+While players are on the server, the mod tells them in the chat that it is
+running:
+
+> LagCompensation v1.0.4 by «|IF|»ImLosT: your shots are checked against what
+> you saw on your screen.
+
+The title is teal and bold, the author's name keeps the clan colors and the
+rest is white. The message is sent once 60 seconds after every map load, then
+every `AnnouncementInterval` seconds (5 minutes by default), and never while the
+server is empty. It uses the game's own `Caption` message type, which stock
+clients print in the chat with its colors, so players still need nothing. The
+text is fixed; `bShowAnnouncement=False` turns it off.
 
 ## Why unmodified clients can still join
 
@@ -136,7 +151,7 @@ The server log (`Swat4DedicatedServer.log`) should contain, on every map load:
 Log: Spawning: LagCompensation.LagCompensationManager
 ```
 
-The mod's own messages (`LagCompensation 1.0.3: enabled=True ...` and the
+The mod's own messages (`LagCompensation 1.0.4: enabled=True ...` and the
 `bLogShots` output) are script logs, which SWAT 4 hides by default. To see them,
 comment out this line in `[Core.System]` of the server ini:
 
@@ -156,8 +171,8 @@ and its settings are kept, since the release contains no `.ini` files.
    used Option B, leave the backup of the original `SwatEquipment.u` you made
    when installing as it is: you need it to uninstall.
 4. Copy the new files from the release into that folder:
-   - **From 1.0.1 or 1.0.2:** only `LagCompensation.u`. `SwatEquipment.u` has
-     not changed since 1.0.1.
+   - **From 1.0.1, 1.0.2 or 1.0.3:** only `LagCompensation.u`.
+     `SwatEquipment.u` has not changed since 1.0.1.
    - **From 1.0.0:** `LagCompensation.u` and `SwatEquipment.u`. Then move the
      settings from `LagCompensation.ini` into the
      `[LagCompensation.LagCompensationManager]` section of the server ini and
@@ -165,17 +180,20 @@ and its settings are kept, since the release contains no `.ini` files.
      can't connect ("unexpected number of configuration files").
 5. Start the server and [check that it is running](#check-that-it-is-running).
    With script logs enabled, the startup line shows the version:
-   `LagCompensation 1.0.3: enabled=True rotation=True crouch=True ...` (1.0.1
+   `LagCompensation 1.0.4: enabled=True rotation=True crouch=True ...` (1.0.1
    printed `LagCompensation: enabled=True ...`, without a version).
 
 The new settings are optional; missing keys use the defaults listed in
-[Server configuration](#server-configuration). 1.0.3 adds `bCompensateCrouch`
+[Server configuration](#server-configuration). 1.0.4 adds `bShowAnnouncement`
+(on by default) and `AnnouncementInterval`; 1.0.3 added `bCompensateCrouch`
 (on by default) and `CrouchTransitionTime`; 1.0.2 added `bCompensateRotation`
 (on by default) and `bLogPoseChangesOnly`. In the
 `[LagCompensation.LagCompensationManager]` section:
 
-- to keep the 1.0.2 behavior, add `bCompensateCrouch=False`;
-- to keep the 1.0.1 behavior, also add `bCompensateRotation=False`.
+- to turn off the [chat announcement](#chat-announcement), add
+  `bShowAnnouncement=False`;
+- to keep the 1.0.2 hit detection, add `bCompensateCrouch=False`;
+- to keep the 1.0.1 hit detection, also add `bCompensateRotation=False`.
 
 To go back to an older version, stop the server and put the old
 `LagCompensation.u` back. Older versions ignore the settings added after them.
@@ -208,6 +226,8 @@ In `Swat4DedicatedServer.ini` (or `Swat4.ini` for a non-dedicated server):
    CrouchTransitionTime=0.25
    bLogShots=False
    bLogPoseChangesOnly=False
+   bShowAnnouncement=True
+   AnnouncementInterval=300
    ```
 
 | Setting | Default | Description |
@@ -226,6 +246,8 @@ In `Swat4DedicatedServer.ini` (or `Swat4.ini` for a non-dedicated server):
 | `CrouchTransitionTime` | `0.25` | Seconds the crouch/stand animation takes; the height correction follows it. `0.25` is the engine's default blend time for movement animations. |
 | `bLogShots` | `False` | Logs compensated hits to the server log, for tuning (requires `Suppress=ScriptLog` to be commented out). |
 | `bLogPoseChangesOnly` | `False` | With `bLogShots`, only logs hits on targets whose crouch/lean state changed within the rewind window or whose height was corrected. |
+| `bShowAnnouncement` | `True` | Names the mod and its author in the players' chat (see [Chat announcement](#chat-announcement)). Only while players are on the server and `bEnabled` is `True`. |
+| `AnnouncementInterval` | `300` | Seconds between announcements, after the first one 60 seconds into the map. Values below `30` are raised to `30`. With `bLogShots`, every announcement is logged. |
 
 All settings are optional; missing keys use the defaults above.
 
@@ -358,6 +380,16 @@ the release archive, not in the repository.
 - Base game only; The Stetchkov Syndicate is not supported.
 
 ## Changelog
+
+### 1.0.4
+- Chat announcement (`bShowAnnouncement`, `AnnouncementInterval`): while
+  players are on the server, the chat shows "LagCompensation v1.0.4 by
+  «|IF|»ImLosT: your shots are checked against what you saw on your screen."
+  60 seconds after every map load and then every 5 minutes. Stock clients
+  show it without any download.
+- Hit detection is the same as in 1.0.3.
+- `SwatEquipment.u` is unchanged from 1.0.1. Upgrading only requires replacing
+  `LagCompensation.u`; the new settings are optional.
 
 ### 1.0.3
 - Crouching and standing up are now compensated for players

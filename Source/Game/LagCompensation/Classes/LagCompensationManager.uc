@@ -38,6 +38,12 @@
 // little ahead of the standing one). Lean changes are counted and logged
 // (bLogShots).
 //
+// Announcement: while players are on the server, the manager names the mod
+// and its author in their chat, kAnnouncementFirstDelay seconds after the map
+// loads and then every AnnouncementInterval seconds (bShowAnnouncement). It
+// uses the 'Caption' message type, which the stock client prints in the chat
+// as it is, color tags included, so clients still need nothing.
+//
 
 // Configuration lives in the server's main ini (Swat4DedicatedServer.ini or
 // Swat4.ini), section [LagCompensation.LagCompensationManager]. Those files are
@@ -47,7 +53,7 @@
 class LagCompensationManager extends SwatEquipment.LagCompensationHook
     config;
 
-const kVersion       = "1.0.3";
+const kVersion       = "1.0.4";
 const kHistorySize   = 64;
 const kMinOffset     = 1.0;     // displacements smaller than this are ignored (unreal units)
 const kMinYawDelta   = 182;     // turns smaller than this are ignored (182 = 1 degree)
@@ -57,6 +63,10 @@ const kMinYawDelta   = 182;     // turns smaller than this are ignored (182 = 1 
 // model and animations, which a server cannot change, so they are constants.
 const kStandingEyeHeight = 30.0;
 const kCrouchedEyeHeight = 6.0;
+
+// Announcement in the players' chat.
+const kAnnouncementFirstDelay  = 60.0;  // seconds after the map loads
+const kMinAnnouncementInterval = 30.0;  // shorter intervals are raised to this
 
 // Pose bits stored in PawnHistory.SamplePose.
 const kPoseCrouched  = 1;
@@ -137,6 +147,8 @@ var config bool  bCompensateCrouch;      // also correct the height of players w
 var config float CrouchTransitionTime;   // seconds the crouch/stand animation takes
 var config bool  bLogShots;              // log compensated impacts (for tuning)
 var config bool  bLogPoseChangesOnly;    // with bLogShots, only log impacts whose target changed pose
+var config bool  bShowAnnouncement;      // name the mod and its author in the players' chat
+var config float AnnouncementInterval;   // seconds between announcements (at least 30)
 
 struct PingInfo
 {
@@ -149,6 +161,7 @@ var private array<PawnHistory> Histories;
 var private array<PingInfo> PingCache;
 var private float LastSampleTime;
 var private float AverageFrameTime;
+var private float NextAnnouncementTime;
 
 // Statistics for the current map (the manager is spawned again on every map).
 var private int CompensatedImpacts;         // impacts on compensated targets
@@ -167,7 +180,10 @@ event PostBeginPlay()
     log("LagCompensation "$kVersion$": enabled="$bEnabled$" rotation="$bCompensateRotation
         $" crouch="$bCompensateCrouch$" CrouchTransitionTime="$CrouchTransitionTime
         $" MaxRewindTime="$MaxRewindTime$" PingScale="$PingScale$" ExtraRewindTime="$ExtraRewindTime
-        $" history="$(kHistorySize * SampleInterval)$"s");
+        $" history="$(kHistorySize * SampleInterval)$"s announcement="$bShowAnnouncement
+        $" AnnouncementInterval="$GetAnnouncementInterval()$"s");
+
+    NextAnnouncementTime = Level.TimeSeconds + kAnnouncementFirstDelay;
 }
 
 event Tick(float DeltaTime)
@@ -176,6 +192,9 @@ event Tick(float DeltaTime)
 
     if (!bEnabled)
         return;
+
+    if (bShowAnnouncement && Level.TimeSeconds >= NextAnnouncementTime)
+        Announce();
 
     AverageFrameTime = AverageFrameTime * 0.9 + DeltaTime * 0.1;
 
@@ -532,6 +551,55 @@ private function float GetRewindTime(PlayerController PC)
 }
 
 ///////////////////////////////////////////////////////////////////////////////
+// Announcement
+
+private function float GetAnnouncementInterval()
+{
+    return FMax(AnnouncementInterval, kMinAnnouncementInterval);
+}
+
+// Sends the announcement to every human player on the server. Nothing is sent
+// while the server is empty; either way the next try is one interval later.
+private function Announce()
+{
+    local Controller C;
+    local PlayerController PC;
+    local string Text;
+    local int Sent;
+
+    NextAnnouncementTime = Level.TimeSeconds + GetAnnouncementInterval();
+
+    Text = GetAnnouncementText();
+
+    for (C = Level.ControllerList; C != None; C = C.NextController)
+    {
+        PC = PlayerController(C);
+        if (PC == None || PC.bDeleteMe || PC.Player == None)
+            continue;   // AI, or a controller without a connection
+
+        // SwatChatPanel prints 'Caption' messages unchanged.
+        PC.ClientMessage(Text, 'Caption');
+        ++Sent;
+    }
+
+    if (bLogShots && Sent > 0)
+        log("LagCompensation: announcement sent to "$Sent$" player(s)");
+}
+
+// LagCompensation v1.0.4 by <<|IF|>>ImLosT: your shots are checked against
+// what you saw on your screen.
+// With the chat's color ([c=RRGGBB]) and bold ([b] .. [\b]) tags. The angle
+// quotes of the author's name are Chr(171) and Chr(187), so this file stays
+// ASCII.
+private function string GetAnnouncementText()
+{
+    return "[c=00C8C8][b]LagCompensation v"$kVersion$"[\\b] by "
+        $"[c=00ff00]"$Chr(171)$"[c=ffffff]|[c=cd3700]IF[c=ffffff]|[c=00ff00]"$Chr(187)
+        $"[c=cd3700]Im[c=00ff00]LosT"
+        $"[c=FFFFFF]: your shots are checked against what you saw on your screen.";
+}
+
+///////////////////////////////////////////////////////////////////////////////
 // Shot resolution
 
 function bool CompensateBallisticFire(FiredWeapon Weapon, vector StartTrace, vector EndTrace)
@@ -861,4 +929,6 @@ defaultproperties
     CrouchTransitionTime=0.25
     bLogShots=false
     bLogPoseChangesOnly=false
+    bShowAnnouncement=true
+    AnnouncementInterval=300
 }
