@@ -586,8 +586,7 @@ private function Announce()
         log("LagCompensation: announcement sent to "$Sent$" player(s)");
 }
 
-// LagCompensation v1.0.4 by <<|IF|>>ImLosT: your shots are checked against
-// what you saw on your screen.
+// LagCompensation v1.0.4 by <<|IF|>>ImLosT: No need to lead your shots.
 // With the chat's color ([c=RRGGBB]) and bold ([b] .. [\b]) tags. The angle
 // quotes of the author's name are Chr(171) and Chr(187), so this file stays
 // ASCII.
@@ -596,7 +595,7 @@ private function string GetAnnouncementText()
     return "[c=00C8C8][b]LagCompensation v"$kVersion$"[\\b] by "
         $"[c=00ff00]"$Chr(171)$"[c=ffffff]|[c=cd3700]IF[c=ffffff]|[c=00ff00]"$Chr(187)
         $"[c=cd3700]Im[c=00ff00]LosT"
-        $"[c=FFFFFF]: your shots are checked against what you saw on your screen.";
+        $"[c=FFFFFF]: No need to lead your shots.";
 }
 
 ///////////////////////////////////////////////////////////////////////////////

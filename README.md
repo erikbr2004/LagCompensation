@@ -70,8 +70,7 @@ now crouching, and the other way around. This applies to players only
 While players are on the server, the mod tells them in the chat that it is
 running:
 
-> LagCompensation v1.0.4 by «|IF|»ImLosT: your shots are checked against what
-> you saw on your screen.
+> LagCompensation v1.0.4 by «|IF|»ImLosT: No need to lead your shots.
 
 The title is teal and bold, the author's name keeps the clan colors and the
 rest is white. The message is sent once 60 seconds after every map load, then
@@ -384,8 +383,7 @@ the release archive, not in the repository.
 ### 1.0.4
 - Chat announcement (`bShowAnnouncement`, `AnnouncementInterval`): while
   players are on the server, the chat shows "LagCompensation v1.0.4 by
-  «|IF|»ImLosT: your shots are checked against what you saw on your screen."
-  60 seconds after every map load and then every 5 minutes. Stock clients
+  «|IF|»ImLosT: No need to lead your shots." 60 seconds after every map load and then every 5 minutes. Stock clients
   show it without any download.
 - Hit detection is the same as in 1.0.3.
 - `SwatEquipment.u` is unchanged from 1.0.1. Upgrading only requires replacing
